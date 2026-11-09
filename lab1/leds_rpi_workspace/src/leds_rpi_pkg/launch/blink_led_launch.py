@@ -22,7 +22,13 @@ def generate_launch_description():
         ),
         
         ### ENTER CODE #########
-
+        Node(
+            package = 'leds_rpi_pkg',
+            executable = 'sub_led_node',
+            name = 'sub_led_node',
+            output = 'screen',
+            emulate_tty = True,
+        ),
 
         ########################
     ])

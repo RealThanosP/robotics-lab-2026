@@ -28,7 +28,19 @@ def generate_launch_description():
         ),
 
         ### ENTER CODE #########
-
+        Node(
+            package='luna_package',
+            executable='luna_commander',
+            name='luna_commander',
+            output='screen',
+            emulate_tty=True,
+            parameters=[{
+                'topic_name': 'cmd_vel',
+                'period': period,
+                'linear_speed': lin,
+                'angular_speed': ang,
+            }],
+        ),
 
         ########################
     ])

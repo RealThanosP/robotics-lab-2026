@@ -41,14 +41,14 @@ class DoublePendulumNode(Node):
 
         # Create publisher for the joint states (position and velocity)
         ############ ENTER CODE HERE ###############
-
-
+        self.pub = self.create_publisher(JointState, "/joint_states", 10)
+        self.timer = self.create_timer(0.01, self.timer_callback)
         ############################################
 
         # Create subscription for the equilibrium point
         ############ ENTER CODE HERE ###############
-
-
+        self.sub = self.create_subscription(Int32, "/equilibrium", self.subscriber_callback, 10)
+        
         ############################################
 
     def timer_callback(self) -> None:
@@ -69,12 +69,13 @@ class DoublePendulumNode(Node):
 
         # Set the velocity positions
         ############ ENTER CODE HERE ###############
-
+        state_msg.velocity = [float(self.shoulder_motor.getVelocity()), float(self.elbow_motor.getVelocity())]
+        
 
         ############################################
 
         # Publish the message
-        self.state_publisher.publish(state_msg)
+        self.pub.publish(state_msg)
 
         # Print the current position and velocity of the joints
         self.get_logger().info(f"{state_msg.name[0]}: Position {state_msg.position[0]}, Velocity: {state_msg.velocity[0]} \n{state_msg.name[1]}: Position {state_msg.position[1]}, Velocity: {state_msg.velocity[1]}")
@@ -99,17 +100,20 @@ class DoublePendulumNode(Node):
             self.elbow_motor.setTargetPosition(0.0)
         elif equilibrium_point == 2:
         ############ ENTER CODE HERE (delete pass) ################
-            pass
+            self.shoulder_motor.setTargetPosition(0.0)
+            self.elbow_motor.setTargetPosition(math.pi)
 
         ###########################################################
         elif equilibrium_point == 3:
         ############ ENTER CODE HERE  (delete pass) ###############
-            pass
+            self.shoulder_motor.setTargetPosition(math.pi)
+            self.elbow_motor.setTargetPosition(math.pi)
 
         ##########################################################
         elif equilibrium_point == 4:
         ############ ENTER CODE HERE (delete pass) ###############
-            pass
+            self.shoulder_motor.setTargetPosition(math.pi)
+            self.elbow_motor.setTargetPosition(0.0)
 
         ##########################################################
         else:

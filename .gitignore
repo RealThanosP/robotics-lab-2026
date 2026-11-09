@@ -1,0 +1,25 @@
+# ROS 2 / colcon workspace output
+**/*_workspace/build/
+**/*_workspace/install/
+**/*_workspace/log/
+
+# Python build and cache files
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# LaTeX auxiliary files (keep source and PDFs)
+*.aux
+*.fdb_latexmk
+*.fls
+*.log
+*.nav
+*.out
+*.snm
+*.synctex.gz
+*.toc
+*.vrb

@@ -37,15 +37,23 @@ class SliderControlNode(Node):
 
         # Create publisher and timer for the joint states
         ############ ENTER CODE HERE ###############
+        self.pub = self.create_publisher(JointState, "/joint_states", 10)
+        
+        self.timer = self.create_timer(0.01, self.timer_callback)
 
-
+        
         ############################################
 
         # Create subscriber to read the joint states targets from the GUI sliders
         ############ ENTER CODE HERE ###############
-
+        self.create_subscription(JointState, "/joint_states_targets", self.move_arm, 10)
+        
 
         ############################################
+    
+    def timer_callback(self) -> None:
+        self.publish_states()
+        return
     
     def publish_states(self) -> None:
         """
@@ -74,7 +82,8 @@ class SliderControlNode(Node):
 
         # Publish the message
         ############ ENTER CODE HERE ###############
-
+        self.pub.publish(msg)
+        
 
         ############################################
 
@@ -95,7 +104,8 @@ class SliderControlNode(Node):
 
         # Move the arm to the desired position at the desired speed
         ############ ENTER CODE HERE ###############
-
+        self.mc.send_angles(joint_angles_list, joint_speed)
+        
 
         ############################################
 

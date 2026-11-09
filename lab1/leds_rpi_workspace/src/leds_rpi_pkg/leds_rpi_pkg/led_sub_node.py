@@ -17,7 +17,9 @@ class LedSubscriberNode(Node):
 
         # Create the subscriber
         ### ENTER CODE #########
-
+        self.subscription = self.create_subscription(
+            LedValue, "/led_topic", self.led_subscriber_callback, 10
+        )
 
         ########################
 
@@ -27,17 +29,17 @@ class LedSubscriberNode(Node):
         '''
         # Read the message
         ### ENTER CODE #########
-
+        led_value = msg.led_value
 
         ########################
         # Output the message value to the LED
         ### ENTER CODE #########
-
+        rpigpio.output(self.pin_led, led_value)
 
         ########################
         # Print the result
         ### ENTER CODE #########
-
+        self.get_logger().info(f"LED {'ON' if led_value else 'OFF'}")
 
         ########################
 

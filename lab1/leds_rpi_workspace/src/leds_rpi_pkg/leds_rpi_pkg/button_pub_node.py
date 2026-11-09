@@ -17,19 +17,19 @@ class ButtonPublisherNode(Node):
 
         # Current state of the button
         ### ENTER CODE #########
-
+        self.button_state = 0
 
         ########################
 
         # Create the publisher
         ### ENTER CODE #########
-
+        self.publisher = self.create_publisher(LedValue, "/led_topic", 10)
 
         ########################
 
         # Create a timer
         ### ENTER CODE #########
-
+        self.timer = self.create_timer(0.01, self.send_button_state)
 
         ########################
 
@@ -45,13 +45,14 @@ class ButtonPublisherNode(Node):
 
         # Create the message
         ### ENTER CODE #########
-
+        msg = LedValue()
+        msg.led_value = self.button_state
 
         ########################
 
         # Publish the message
         ### ENTER CODE #########
-
+        self.publisher.publish(msg)
 
         ########################
         

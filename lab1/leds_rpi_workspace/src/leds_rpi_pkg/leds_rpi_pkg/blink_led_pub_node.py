@@ -11,7 +11,8 @@ class BlinkLedPublisherNode(Node):
         super().__init__("blink_led_publisher")
         # Declare parameters
         ### ENTER CODE #########
-
+        self.declare_parameter("blink_led_period", 1.0)
+        self.blink_led_period = self.get_parameter("blink_led_period").value
 
         ########################
 
@@ -20,13 +21,13 @@ class BlinkLedPublisherNode(Node):
 
         # Create the publisher
         ### ENTER CODE #########
-
+        self.publisher = self.create_publisher(LedValue, "/led_topic", 10)
 
         ########################
 
         # Create timer
         ### ENTER CODE #########
-
+        self.timer = self.create_timer(self.blink_led_period, self.blink_led_periodically)
 
         ########################
 
@@ -40,19 +41,20 @@ class BlinkLedPublisherNode(Node):
         '''
         # Change the value
         ### ENTER CODE #########
-
+        self.current_led_value = 1 - self.current_led_value
 
         ########################
 
         # Create the message
         ### ENTER CODE #########
-
+        msg = LedValue()
+        msg.led_value = self.current_led_value
 
         ########################
 
         # Publish the message
         ### ENTER CODE #########
-
+        self.publisher.publish(msg)
 
         ########################
 
@@ -69,8 +71,8 @@ class BlinkLedPublisherNode(Node):
                         self.timer.cancel()
                         # Create new timer and print a success message
                         ### ENTER CODE #########
-                
-                
+                        self.timer = self.create_timer(new_period, self.blink_led_periodically)
+                        self.get_logger().info(f"Blink LED period set to {new_period} seconds.")
                         ########################
                         self.blink_led_period = new_period
                     else:
