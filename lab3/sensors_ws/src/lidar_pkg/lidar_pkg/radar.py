@@ -11,6 +11,9 @@ class Radar(Node):
 
         # Declare parameters
         ####### ENTER CODE HERE #######
+        self.min_radar_angle = self.declare_parameter('min_radar_angle')
+        self.max_radar_angle = self.declare_parameter('max_radar_angle')
+        self.trigger_distance = self.declare_parameter('trigger_distance')
 
 
         ###############################
@@ -18,6 +21,7 @@ class Radar(Node):
 
         # Create Subscriber
         ####### ENTER CODE HERE #######
+        self.sub = self.create_subscription(LaserScan, '/scan', self.scan_callback, 10)
 
 
         ###############################
@@ -25,7 +29,7 @@ class Radar(Node):
 
         # Create Publisher for RViz marker
         ####### ENTER CODE HERE #######
-
+        self.marker_pub = self.create_publisher(Marker, '/radar_marker', 10)
 
         ###############################
 
@@ -69,7 +73,7 @@ class Radar(Node):
 
         # In any other case: call publish_marker
         ####### ENTER CODE HERE #######
-
+        self.publish_marker(closest_range, closest_angle, msg.header)
 
         ###############################
 
@@ -122,7 +126,7 @@ class Radar(Node):
 
         # Publish the marker
         ####### ENTER CODE HERE #######
-
+        self.marker_pub.publish(marker)
 
         ###############################
 

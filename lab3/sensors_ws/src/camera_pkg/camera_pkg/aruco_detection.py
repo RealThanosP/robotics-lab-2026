@@ -19,12 +19,12 @@ class ArucoDetector(Node):
         # Create subscriber
         ####### ENTER CODE HERE #######
 
-
+        self.sub = self.create_subscription(Image, '/image_raw', self.image_callback, 10)
         ###############################
 
         # Create publisher
         ####### ENTER CODE HERE #######
-
+        self.pub = self.create_publisher(Marker, '/marker', 10)
 
         ###############################
         
@@ -32,7 +32,7 @@ class ArucoDetector(Node):
 
         # Aruco dictionary + parameters
         self.aruco_dict = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
-        self.aruco_params = cv2.aruco.DetectorParameters()
+        self.aruco_params = cv2.aruco.DetectorParameters_create()
 
         # Load JSON file
         with open("src/camera_pkg/camera_pkg/camera_params.json", "r") as f:
@@ -40,15 +40,14 @@ class ArucoDetector(Node):
 
         # Input your camera number
         ####### ENTER CODE HERE #######
-
+        camera_params_num = 3
 
         ###############################
         self.camera_matrix = np.array(data["camera_parameters"][str(camera_params_num)]["camera_matrix"]) # camera/intrinsic matrix
         self.dist_coeffs = np.array(data["camera_parameters"][str(camera_params_num)]["dist_coeffs"])  # distortion coefficients
 
         ####### ENTER CODE HERE #######
-
-
+        self.marker_length = 0.05
         ###############################
 
         # Smoothing state
@@ -127,7 +126,7 @@ class ArucoDetector(Node):
 
             # Apply filter
             ####### ENTER CODE HERE #######
-
+            self.filter_pose(tvec, q)
 
             ###############################
 
@@ -139,12 +138,14 @@ class ArucoDetector(Node):
 
             # Put spatial info in message
             ####### ENTER CODE HERE #######
-
+            self.tf_broadcaster.pub_tf
 
             ###############################
 
             # Publish message to /tf
-            self.tf_broadcaster.sendTransform(t)
+            t.transform = np.array([[0,0,0],
+                                    [0,0,0],
+                                    [0,0,0]])
 
             # Create the marker message
             marker = Marker()

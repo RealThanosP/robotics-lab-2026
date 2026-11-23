@@ -1,5 +1,5 @@
 {
-  "name": "ROS 2 Foxy Lab",
+  "name": "ROS 2 Galactic Lab",
   "build": {
     "dockerfile": "Dockerfile",
     "args": {
@@ -25,7 +25,7 @@
       "settings": {
         "python.defaultInterpreterPath": "/usr/bin/python3",
         "python.analysis.extraPaths": [
-          "/opt/ros/foxy/lib/python3.8/site-packages"
+          "/opt/ros/galactic/lib/python3.8/site-packages"
         ],
         "terminal.integrated.defaultProfile.linux": "bash"
       }

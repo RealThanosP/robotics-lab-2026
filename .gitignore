@@ -3,6 +3,13 @@
 **/*_workspace/install/
 **/*_workspace/log/
 
+# Build folders
+build/
+install/
+
+# logs 
+log/
+
 # Python build and cache files
 __pycache__/
 *.py[cod]
