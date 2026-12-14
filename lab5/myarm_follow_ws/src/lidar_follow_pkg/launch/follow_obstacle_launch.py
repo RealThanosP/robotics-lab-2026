@@ -14,7 +14,7 @@ pkg_name = "lidar_follow_pkg"
 lidar_frame_id = "lidar_frame"
 myarm_base_frame_id = "myarm_base_frame"
 
-t_bl = np.array([0.0, 0.0, 0.0])
+t_bl = np.array([0.0, -0.13, 0.04])
 
 zrot_bl = np.deg2rad(0.0)
 R_bl = np.array([[np.cos(zrot_bl), -np.sin(zrot_bl), 0.0],
@@ -69,8 +69,8 @@ def generate_launch_description():
             name = "radar_node",
             output = "screen",
             parameters = [{
-                "min_radar_angle": 0.0,
-                "max_radar_angle": 90.0,
+                "min_radar_angle": -20.0,
+                "max_radar_angle": 20.0,
                 "trigger_distance": 0.4,
             }],
         ),

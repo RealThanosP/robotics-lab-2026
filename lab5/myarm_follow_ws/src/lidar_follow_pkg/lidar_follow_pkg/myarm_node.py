@@ -38,13 +38,14 @@ class MyArmNode(Node):
 
         # Create publisher and timer for the joint states
         ############# ENTER CODE HERE ###################
+        self.vis_pub = self.create_publisher(JointState, "/joint_states",10)
+        self.create_timer(0.05, self.publish_myarm_state)
         
-
         #################################################
 
         # Create subscription for the detected obstacle
         ############# ENTER CODE HERE ###################
-        
+        self.obs_sub = self.create_subscription(PoseStamped, "/obstacle_pose", self.follow_obstacle, 10)
         
         #################################################
 
@@ -61,7 +62,7 @@ class MyArmNode(Node):
 
         # Read the current positions of the joints (in degrees)
         ############# ENTER CODE HERE ###################
-        
+        joint_angles_list = self.myarm.get_angles()
         
         #################################################
        
@@ -83,7 +84,7 @@ class MyArmNode(Node):
 
         # Publish the message
         ############# ENTER CODE HERE ###################
-        
+        self.vis_pub.publish(msg)
         
         #################################################
 
@@ -124,14 +125,16 @@ class MyArmNode(Node):
 
         # Transform obstacle's point from lidar frame into myarm base (world) frame
         ############# ENTER CODE HERE ###################
-        
+        p_base = R_bl @ p_lidar + t_bl
         
         #################################################
         posx_w, posy_w, posz_w = p_base
 
         # Build desired end-effector pose in myarm base (world) frame
         ############# ENTER CODE HERE ###################
-        
+        Twbd = np.eye(4)
+        Twbd[:3, :3] = np.diag([-1.0, 1.0, -1.0])
+        Twbd[:3, 3] = np.array([posx_w, posy_w, posz_w+0.03]) # bad + for finding it better
         
         #################################################
  

@@ -39,7 +39,8 @@ def circle_traj(t, center, radius, omega, z0, x0, t_start, T_ramp):
 def main():
     # Load robot model
     ####### ENTER CODE HERE #######
-
+    model = mj.MjModel.from_xml_path("scene_motor.xml")
+    data = mj.MjData(model)
     ###############################
 
     # End effector-site
@@ -48,7 +49,10 @@ def main():
 
     # Controller gains
     ####### ENTER CODE HERE #######
-
+    Kp_pos = 5.0
+    Kp_rot = 5.0
+    Kd_pos = 2.0 * np.sqrt(Kp_pos)
+    Kd_rot = 2.0 * np.sqrt(Kp_rot)
     ###############################
 
     Kp = np.diag([Kp_pos, Kp_pos, Kp_pos,
@@ -62,7 +66,7 @@ def main():
     qmax = model.jnt_range[:, 1].copy()
 
     ####### ENTER CODE HERE #######
-
+    q_ref = (qmin + qmax) / 2.0
     ###############################
 
 
@@ -109,7 +113,7 @@ def main():
 
             # Desired task-space quantities
             ####### ENTER CODE HERE #######
-
+            xd, xdot_d = circle_traj(t, center, radius, omega, z0, x0, t_start, T_ramp)
             ###############################
             omega_d = np.zeros(3)
 
@@ -125,12 +129,17 @@ def main():
 
             # Current velocities
             ####### ENTER CODE HERE #######
-
+            qd = data.qvel.copy()
+            xdot = Jp @ qd
+            omega_ee = Jr @ qd
             ###############################
 
             # Errors
             ####### ENTER CODE HERE #######
-
+            e_pos = xd - x
+            e_rot = orientation_error(R, R_d)
+            ed_pos = xdot_d - xdot
+            ed_rot = omega_d - omega_ee
             ###############################
 
             error_x  = np.concatenate([e_pos, e_rot])
@@ -147,7 +156,7 @@ def main():
             # Calculate the task space forces
 
             ####### ENTER CODE HERE #######
-
+            F_task = Mx @ (Kp @ error_x + Kd @ error_v)
             ###############################
 
             # Derive joint level torques
@@ -157,7 +166,7 @@ def main():
             # Calculate gravity compensation
 
             ####### ENTER CODE HERE #######
-
+            tau_gravity = data.qfrc_bias.copy()
             ###############################
             
             # Add gravity term
@@ -173,14 +182,14 @@ def main():
 
             # Add nullspace term
             ####### ENTER CODE HERE #######
-
+            tau_total += tau_nullspace
             ###############################
 
             data.ctrl[:] = tau_total
 
             # Move the simulation forward
             ####### ENTER CODE HERE #######
-
+            mj.mj_step(model, data)
             ###############################
             viewer.sync()
 

@@ -89,7 +89,7 @@ def circle_traj(t, center, radius, omega, R_des):
 def main():
     # Load robot model
     ####### ENTER CODE HERE #######
-
+    model = mj.MjModel.from_xml_path("scene.xml")
     ###############################
 
     # Locate end-effector site
@@ -97,6 +97,11 @@ def main():
 
     # Simulation parameters
     ####### ENTER CODE HERE #######
+    data = mj.MjData(model)
+
+    dt = model.opt.timestep
+    K_p = np.diag([3.0, 3.0, 3.0, 2.0, 2.0, 2.0])
+    K_i = np.diag([0.1, 0.1, 0.1, 0.05, 0.05, 0.05])
 
     ###############################
 
@@ -112,6 +117,7 @@ def main():
     # Keep a fixed orientation
     R_des = np.eye(3)
 
+    mj.mj_forward(model, data)
     t = 0
 
     with mujoco.viewer.launch_passive(model, data) as viewer:
@@ -129,17 +135,18 @@ def main():
 
             # Get desired pose and velocity at time t
             ####### ENTER CODE HERE #######
-
+            pos_des, R_des, Vd = circle_traj(t, center, radius, omega, R_des)
             ###############################
 
             # Current pose
             ####### ENTER CODE HERE #######
-
+            pos_curr = data.site_xpos[ee_site].copy()
+            R_curr = data.site_xmat[ee_site].reshape(3, 3).copy()
             ###############################
 
             # Task-space error
             ####### ENTER CODE HERE #######
-
+            X_e = task_space_error(pos_curr, R_curr, pos_des, R_des)
             ###############################
 
             # Integral error
@@ -147,7 +154,7 @@ def main():
 
             # Task-space velocity command
             ####### ENTER CODE HERE #######
-
+            V = Vd + K_p @ X_e + K_i @ integral_error
             ###############################
 
             # Jacobian in world frame
@@ -159,7 +166,7 @@ def main():
 
             # Joint velocities via pseudoinverse
             ####### ENTER CODE HERE #######
-
+            J_pinv = np.linalg.pinv(J)
             ###############################
             qdot = J_pinv @ V
 
@@ -172,12 +179,12 @@ def main():
             # Kinematic integration
             data.qpos[:] += qdot * dt
             ####### ENTER CODE HERE #######
-
+            data.qvel[:] = qdot
             ###############################
 
             # Advance time forward
             ####### ENTER CODE HERE #######
-
+            mj.mj_forward(model, data)
             ###############################
             t += dt
 
