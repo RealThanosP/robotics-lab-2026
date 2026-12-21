@@ -1,0 +1,157 @@
+% ---------------------------------------------------------------
+\section{Συνδυαστική άσκηση — LIDAR-based MyArm Follower}
+\label{sec:lab5}
+
+\subsection{Στόχος}
+
+Στην τελευταία άσκηση συνδυάστηκαν τα στοιχεία των προηγούμενων εργαστηρίων (ROS2 nodes, topics,
+parameters, launch files, URDF, TF2, LIDAR, Inverse Kinematics και RViz2) σε ένα ολοκληρωμένο
+perception-to-action σύστημα πάνω σε πραγματικό υλικό: ένα \textbf{Slamtec RPLIDAR A1M8}
+εντοπίζει το κοντινότερο εμπόδιο μέσα σε παραμετροποιήσιμο circular sector και ο 7-DOF βραχίονας
+\textbf{Elephant Robotics MyArm 300 Pi} μετακινεί το end-effector κατακόρυφα πάνω από το εμπόδιο,
+με ταυτόχρονη απεικόνιση στο RViz2.
+
+\subsection{Αρχιτεκτονική και συνδυασμός συνιστωσών}
+
+Όλο το σύστημα ξεκινά από το launch file \code{follow_obstacle_launch.py} (\code{lidar_follow_pkg}),
+το οποίο συντονίζει έξι ROS2 nodes (\figref{fig:lab5-arch}).
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  blk/.style={draw=black!80,fill=white,rounded corners=1.5pt,line width=0.65pt,
+              minimum height=0.95cm,text width=2.5cm,align=center,font=\footnotesize},
+  wideblk/.style={blk,text width=4.1cm,minimum height=0.85cm},
+  hw/.style={blk,fill=black!8,line width=0.9pt,text width=2.6cm},
+  arr/.style={-{Stealth[length=2mm]},line width=0.65pt,black!85},
+  darr/.style={arr,dashed,black!65},
+  lbl/.style={font=\ttfamily\scriptsize,text=black,inner sep=2pt},
+  slbl/.style={font=\scriptsize,text=black!75,inner sep=2pt}
+]
+  \node[hw]      (lidar) at (0.0, 0.0)   {\textbf{RPLIDAR A1M8}\\[-1pt]\code{rplidar_node}};
+  \node[blk]     (radar) at (4.1, 0.0)   {\code{radar_node}\\[-1pt]\scriptsize sector filter};
+  \node[blk]     (arm)   at (9.2, 0.0)   {\code{myarm_node}\\[-1pt]\scriptsize TF2 + PoE IK};
+  \node[hw]      (real)  at (13.7, 0.0)  {\textbf{MyArm 300 Pi}\\[-1pt]\scriptsize 7-DOF arm};
+  \node[wideblk] (tf)    at (9.2, 1.65)  {\code{static_transform_publisher}\\[-1pt]\scriptsize static TF2};
+  \node[wideblk] (rsp)   at (9.2, -1.65) {\code{robot_state_publisher}\\[-1pt]\scriptsize URDF $\to$ TF tree};
+  \node[blk]     (rviz)  at (4.1, -1.65) {\textbf{RViz2}\\[-1pt]\scriptsize visualization};
+
+  \draw[arr]  (lidar) -- node[lbl,above]{/scan} (radar);
+  \draw[arr]  (radar) -- node[lbl,above]{/obstacle\_pose} node[slbl,below]{\code{lidar_frame}} (arm);
+  \draw[arr]  (arm)   -- node[lbl,above]{send\_angles} node[slbl,below]{serial} (real);
+  \draw[darr] (tf)    -- node[slbl,right]{\code{base} $\to$ \code{lidar}} (arm);
+  \draw[arr]  (arm)   -- node[lbl,right]{/joint\_states} node[slbl,left]{\qty{20}{Hz}} (rsp);
+  \draw[arr]  (radar) -- node[lbl,right]{/radar\_marker} (rviz);
+  \draw[arr]  (rsp)   -- node[slbl,above]{TF tree} (rviz);
+  \draw[darr] (lidar) |- node[lbl,pos=0.75,above]{/scan} (rviz);
+\end{tikzpicture}
+\caption{Ροή δεδομένων μεταξύ των ROS2 nodes. Συνεχή βέλη: topics και σειριακές εντολές·
+διακεκομμένα: static TF2 transform και απευθείας απεικόνιση του \code{/scan}.}
+\label{fig:lab5-arch}
+\end{figure}
+
+\paragraph{Radar Node (\code{rplidar_node} + \code{radar_node})}
+Ο driver του LIDAR δημοσιεύει μετρήσεις \code{LaserScan} στο \code{/scan} στο \code{lidar_frame}.
+Ο \code{radar_node} φιλτράρει τις έγκυρες μετρήσεις στον παραμετροποιήσιμο τομέα
+(\code{min_radar_angle} $= -\ang{20}$, \code{max_radar_angle} $= +\ang{20}$,
+\code{trigger_distance} $= r_{\text{trig}} = \qty{0.40}{m}$), κρατά το κοντινότερο εμπόδιο,
+μετατρέπει από πολικές σε καρτεσιανές συντεταγμένες και δημοσιεύει τη θέση στο
+\code{/obstacle_pose} (\code{PoseStamped}) μαζί με ένα κόκκινο \code{Marker} στο
+\code{/radar_marker}:
+\begin{equation}
+  (r^\ast,\theta^\ast) = \arg\min_{\,|\theta_i|\le\ang{20},\; r_i\le r_{\text{trig}}} r_i,
+  \qquad
+  p_{\ell} = \begin{bmatrix} r^\ast\cos\theta^\ast & r^\ast\sin\theta^\ast & 0\end{bmatrix}^{\mathsf T}.
+\end{equation}
+
+\paragraph{TF2 (\code{static_transform_publisher})}
+Επειδή το LIDAR και η βάση του βραχίονα είναι στερεωμένα σταθερά στην ίδια βάση, ο
+\code{static_transform_publisher} δημοσιεύει τον σταθερό μετασχηματισμό
+\code{myarm_base_frame} $\to$ \code{lidar_frame}. Ο \code{myarm_node} τον ανακτά μέσω
+\code{lookup_transform} και μεταφέρει το σημείο στο world/base frame του βραχίονα:
+\begin{equation}
+  p_b = R_{b\ell}\,p_\ell + t_{b\ell},
+  \qquad R_{b\ell} = I_3,\quad t_{b\ell} = \begin{bmatrix}0 & -0.13 & 0.04\end{bmatrix}^{\mathsf T}\,\unit{m}.
+\end{equation}
+
+\paragraph{MyArm Node και Inverse Kinematics}
+Κατασκευάζεται το επιθυμητό transformation matrix $T_d \in \SE$ για το end-effector με
+προσανατολισμό κατακόρυφα προς τα κάτω (περιστροφή $\pi$ γύρω από τον άξονα $y$) και offset
+\qty{3}{cm} πάνω από το επίπεδο του LIDAR ($z = \qty{0.07}{m}$):
+\begin{equation}
+  T_d = \begin{bmatrix} R_d & p_b + \delta \\ 0^{\mathsf T} & 1 \end{bmatrix}\in\SE,
+  \qquad R_d = R_y(\pi) = \operatorname{diag}(-1,1,-1),\quad
+  \delta = \begin{bmatrix}0 & 0 & 0.03\end{bmatrix}^{\mathsf T}\,\unit{m}.
+\end{equation}
+Εφαρμόζεται deadband \qty{1.5}{cm} ανά άξονα ($\lVert p_d - p_{d,\text{prev}}\rVert_\infty > \qty{1.5}{cm}$)
+για να μη στέλνονται εντολές από θόρυβο του LIDAR. Η Inverse Kinematics λύνεται αριθμητικά με
+Newton--Raphson πάνω στο Product of Exponentials (PoE) μοντέλο:
+\begin{equation}
+  T(q) = e^{[\mathcal S_1]q_1}\cdots e^{[\mathcal S_7]q_7}M, \qquad
+  q_{k+1} = q_k + J_s\pinv(q_k)\,\mathcal V_s, \quad
+  [\mathcal V_s] = \log\!\bigl(T_d\,T(q_k)^{-1}\bigr),
+  \label{eq:nr}
+\end{equation}
+μέχρι $\lVert\mathcal V_s\rVert < 10^{-5}$. Η λύση στέλνεται σειριακά στο MyArm με
+\code{send_angles} και αποθηκεύεται ως \textit{warm start} για τον επόμενο στόχο. Παράλληλα, ένας
+timer στα \qty{20}{Hz} διαβάζει τις γωνίες (\code{get_angles}) και τις δημοσιεύει στο
+\code{/joint_states} (\code{JointState}), ώστε το \code{robot_state_publisher} με το URDF να
+παράγει το TF tree και το RViz2 να απεικονίζει σε πραγματικό χρόνο τον βραχίονα, το \code{/scan}
+και το \code{/radar_marker} στο κοινό frame \code{myarm_base_frame}.
+
+\subsection{Αποτελέσματα}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{lab5_experiment_sequence.png}
+  \caption{Στιγμιότυπα από την εκτέλεση στο πραγματικό σύστημα (\qty{30}{s}): ο MyArm ακολουθεί
+  το εμπόδιο μπροστά, δεξιά, κεντρικά και αριστερά του RPLIDAR.}
+  \label{fig:lab5-seq}
+\end{figure}
+
+Το σύστημα λειτούργησε στο πραγματικό ρομπότ: ο MyArm ακολούθησε το εμπόδιο σε όλο τον τομέα με
+το end-effector κατακόρυφο (\figref{fig:lab5-seq}), ενώ το RViz2 έμενε συγχρονισμένο με τη
+φυσική στάση του βραχίονα. Όταν όμως ο βραχίονας ξεκινούσε από την όρθια στάση, η \textbf{πρώτη
+κίνηση αργούσε αισθητά}. Το \figref{fig:lab5-ik} και ο \tabref{tab:ik} δείχνουν δύο λόγους:
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\linewidth]{lab5_ik_analysis.png}
+  \caption{Αριστερά: οριζόντιο workspace του βραχίονα ($R\approx\qty{24}{cm}$ στο $z=\qty{0.07}{m}$)
+  έναντι του LIDAR sector ($\pm\ang{20}$, \qty{0.40}{m}). Δεξιά: χρόνος επίλυσης IK σε cold start
+  έναντι warm start.}
+  \label{fig:lab5-ik}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Cold start στην IK:} χωρίς προηγούμενη λύση, το \code{solve_ik} δοκιμάζει πολλές
+  τυχαίες αρχικές εκτιμήσεις (Sobol search) στην~\eqnref{eq:nr}. Μετά την πρώτη λύση το warm start
+  ρίχνει τον διάμεσο χρόνο ${\sim}37$ φορές· στο Raspberry Pi~4 η διαφορά φτάνει τα μερικά
+  δευτερόλεπτα.
+  \item \textbf{LIDAR sector μεγαλύτερο από το workspace:} με \code{trigger_distance} $= \qty{0.40}{m}$
+  μεγάλο τμήμα του τομέα βρίσκεται εκτός της εμβέλειας του βραχίονα. Εκεί η IK αποτυγχάνει μόνο
+  αφού εξαντλήσει όλες τις επαναλήψεις.
+\end{itemize}
+Επιπλέον, η IK τρέχει μέσα στο callback του μονονηματικού \code{rclpy.spin}, οπότε όσο
+υπολογίζεται μπλοκάρει προσωρινά τη δημοσίευση του \code{/joint_states}.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Χρόνος επίλυσης PoE Newton--Raphson IK (desktop CPU, 15 προσβάσιμα σημεία).}
+  \label{tab:ik}
+  \begin{tabular}{@{}lcl@{}}
+    \toprule
+    \textbf{Περίπτωση} & \textbf{Διάμεσος χρόνος} & \textbf{Παρατήρηση} \\
+    \midrule
+    Cold start (Sobol search)       & \qty{104.5}{ms} & έως \qty{893}{ms} \\
+    Warm start (\code{myarm_node})  & \qty{2.8}{ms}   & ${\sim}37\times$ ταχύτερο ($<\qty{5}{ms}$) \\
+    Μη προσβάσιμος στόχος ($d=\qty{0.30}{m}$) & \qty{1.18}{s} & εξάντληση όλων των επαναλήψεων \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Συνολικά, το ROS2 (topics, TF2, parameters, launch files) επέτρεψε καθαρή διασύνδεση αισθητήρα,
+κινηματικού μοντέλου και φυσικού ρομπότ, ενώ η δοκιμή στο πραγματικό υλικό έδειξε στην πράξη τη
+σημασία του warm start στην IK, της αντιστοίχισης του radar sector με το workspace του βραχίονα
+και του διαχωρισμού της IK από τα callbacks επικοινωνίας.

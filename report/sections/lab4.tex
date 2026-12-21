@@ -1,0 +1,103 @@
+% ---------------------------------------------------------------
+\section{Προσομοίωση και έλεγχος ρομπότ στη MuJoCo}
+\label{sec:lab4}
+
+\subsection{Στόχος}
+
+Στόχος ήταν το end-effector του προσομοιωμένου 7-DOF βραχίονα \textbf{KUKA LBR iiwa 14}
+να παρακολουθεί οριζόντιο κύκλο με σταθερό προσανατολισμό $R_{\text{des}}$:
+\begin{equation}
+  p_{\text{des}}(t) =
+  \begin{bmatrix} r\cos\omega t & r\sin\omega t & h \end{bmatrix}^{\mathsf T},
+  \qquad r = \qty{0.4}{m},\quad h = \qty{0.8}{m}.
+  \label{eq:circle}
+\end{equation}
+Υλοποιήθηκαν και συγκρίθηκαν δύο μέθοδοι task-space ελέγχου: velocity control (κινηματικό επίπεδο)
+και force control μέσω joint torques (δυναμικό επίπεδο).
+
+\subsection{Velocity Control σε Task Space}
+
+Σε κάθε βήμα ($\Delta t = \qty{2}{ms}$) υπολογίζεται το 6D task-space σφάλμα ως προς τη
+ζητούμενη τροχιά~\eqnref{eq:circle} στο world frame:
+\begin{equation}
+  X_{\text{error}} =
+  \begin{bmatrix} p_{\text{des}} - p_{\text{curr}} \\ e_R \end{bmatrix}\in\R^6,
+  \qquad
+  e_R = \tfrac12\left(R_{\text{des}} R_{\text{curr}}^{\mathsf T}
+        - R_{\text{curr}} R_{\text{des}}^{\mathsf T}\right)^{\vee},
+\end{equation}
+και εφαρμόζεται PI control law με feedforward velocity $V_d(t)$ για το end-effector:
+\begin{equation}
+  V(t) = V_d(t) + K_p X_{\text{error}}(t) + K_i \int_0^t X_{\text{error}}(\tau)\,\mathrm{d}\tau .
+  \label{eq:pi}
+\end{equation}
+Επειδή η Ιακωβιανή $J\in\R^{6\times7}$ δεν είναι τετραγωνική, οι ταχύτητες αρθρώσεων
+προκύπτουν από το pseudoinverse $J\pinv$ (λύση ελάχιστης νόρμας) και ολοκληρώνονται κινηματικά:
+\begin{equation}
+  \dot q = J\pinv V, \quad J\pinv = J^{\mathsf T}\bigl(JJ^{\mathsf T}\bigr)^{-1},
+  \qquad q(t + \Delta t) = q(t) + \dot q\,\Delta t .
+\end{equation}
+Οι νέες γωνίες γράφονται απευθείας στο \code{qpos} και καλείται μόνο η \code{mj_forward}
+(forward kinematics), με την προσομοίωση της δυναμικής απενεργοποιημένη. Έτσι αγνοούνται μάζες,
+βαρύτητα και αδράνεια: τα position servos του \code{iiwa14.xml} δεν χρησιμοποιούνται ουσιαστικά,
+η MuJoCo δεν επιβάλλει τα joint limits και το $J\pinv$ δεν ρυθμίζει τον πλεονάζοντα 7ο βαθμό
+ελευθερίας.
+
+\subsection{Task-Space Force Control μέσω Joint Torques}
+
+Στη δεύτερη μέθοδο ενεργοποιείται η δυναμική προσομοίωση και το end-effector συμπεριφέρεται σαν
+σύστημα μάζας--ελατηρίου--αποσβεστήρα. Με $M(q)$ τον joint-space inertia matrix, ορίζονται ο
+task-space inertia matrix $M_x$ και το dynamically consistent pseudoinverse $\bar J$:
+\begin{equation}
+  M_x = \bigl(J M^{-1} J^{\mathsf T}\bigr)^{-1}, \qquad \bar J = M^{-1}J^{\mathsf T}M_x .
+\end{equation}
+Από το $X_{\text{error}}$ και το $V_{\text{error}} = \dot X_{\text{error}}$ υπολογίζεται
+task-space wrench με PD control ($K_d = 2\sqrt{K_p}$, κρίσιμη απόσβεση), το οποίο μετατρέπεται
+σε joint torques με gravity compensation και null-space regularization:
+\begin{align}
+  F_{\text{task}} &= M_x\bigl(K_p X_{\text{error}} + K_d V_{\text{error}}\bigr), \\
+  \tau_{\text{control}} &= J^{\mathsf T} F_{\text{task}} + \tau_{\text{gravity}}
+        + \underbrace{\bigl(I - J^{\mathsf T}\bar J^{\mathsf T}\bigr)
+          \bigl(K_{p,\text{null}}(q_{\text{ref}} - q) - K_{d,\text{null}}\dot q\bigr)}_{\tau_{\text{null}}} .
+  \label{eq:tau}
+\end{align}
+Ο όρος $\tau_{\text{gravity}}$ (\code{qfrc_bias}) αντισταθμίζει βαρύτητα, Coriolis και
+φυγόκεντρες ροπές, ενώ ο $\tau_{\text{null}}$ σπρώχνει τις αρθρώσεις προς το μέσο του εύρους τους
+$q_{\text{ref}} = (q_{\min}+q_{\max})/2$ χωρίς να επηρεάζει τη δύναμη στο end-effector. Οι ροπές
+δίνονται στα torque actuators του \code{iiwa14_motor.xml} (\code{ctrl} σε \unit{N.m}) και η
+\code{mj_step} εκτελεί πλήρη δυναμική προσομοίωση, τηρώντας και τα joint limits.
+
+\subsection{Αποτελέσματα}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\linewidth]{lab4_tracking.png}
+  \caption{Αριστερά: τροχιά του end-effector σε κάτοψη. Δεξιά: σφάλμα θέσης σε λογαριθμική
+  κλίμακα (\qty{120}{s} προσομοίωσης).}
+  \label{fig:lab4-tracking}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Tracking στον κύκλο:} και οι δύο μέθοδοι διαγράφουν τον κύκλο με μέσο σφάλμα
+  ${\sim}\qty{5}{mm}$ μετά τα \qty{20}{s} (\figref{fig:lab4-tracking}). Στο velocity control ένα
+  αρχικό σφάλμα ${\sim}\qty{30}{mm}$ φθίνει αργά λόγω \textit{integral windup}
+  (σταθερά χρόνου $\approx K_p/K_i \approx \qty{30}{s}$). Στο force control το σφάλμα πέφτει
+  κάτω από \qty{0.1}{mm}, με σύντομες αιχμές έως ${\sim}\qty{70}{mm}$ τη στιγμή που μια άρθρωση
+  ακουμπά το όριό της.
+  \item \textbf{Διαφορετική στάση για τον ίδιο κύκλο:} με το $J\pinv$ ο βραχίονας χαμηλώνει και
+  ο κύκλος βγαίνει σχεδόν μόνο με περιστροφή της βάσης, ενώ το $\tau_{\text{null}}$ κρατά τον
+  βραχίονα πιο όρθιο και μοιράζει την κίνηση σε περισσότερες αρθρώσεις.
+  \item \textbf{Joint limits (\figref{fig:lab4-limits}):} στο velocity control η βάση (joint~1)
+  περιστρέφεται συνεχώς προς την ίδια κατεύθυνση, ξεπερνά το $\pm\ang{170}$ στα ${\sim}\qty{24}{s}$
+  και φτάνει ${\sim}\ang{960}$ στα \qty{120}{s}. Στο force control η \code{mj_step} κρατά όλες
+  τις αρθρώσεις εντός ορίων (υπέρβαση $<\ang{0.25}$), κάνοντας τη μέθοδο πιο ρεαλιστική και
+  compliant για εφαρμογή σε πραγματικό βραχίονα.
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\linewidth]{lab4_joint_limits.png}
+  \caption{Γωνίες αρθρώσεων 1 (βάση) και 7 (καρπός). Η σκιασμένη περιοχή δείχνει υπέρβαση του
+  ορίου της άρθρωσης 1 ($\pm\ang{170}$).}
+  \label{fig:lab4-limits}
+\end{figure}
